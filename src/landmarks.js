@@ -22,6 +22,7 @@ function windowTexture(cols, rows, litChance, seed) {
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
@@ -36,7 +37,9 @@ function queenMary() {
     color: 0xf1efe8, roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0,
     emissiveMap: windowTexture(40, 3, 0.55, 7),
   });
-  whiteMat.emissiveMap.repeat.set(6, 1);
+  // extrude UVs are in meters: 40 windows per 80 m (2 m apart), 3 rows per 5 m deck
+  whiteMat.emissiveMap.repeat.set(1 / 80, 1 / 5);
+  const deckTopMat = new THREE.MeshStandardMaterial({ color: 0xe8e5dc, roughness: 0.7 });
   const funnelMat = new THREE.MeshStandardMaterial({ color: 0xcf4a22, roughness: 0.55 });
   const blackMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.6 });
 
@@ -54,10 +57,10 @@ function queenMary() {
     sh.quadraticCurveTo(-h + 4, -w, -h, -w * 0.82);
     return sh;
   };
-  const slab = (len, beam, y0, y1, mat) => {
+  const slab = (len, beam, y0, y1, mat, capMat = mat) => {
     const g = new THREE.ExtrudeGeometry(plan(len, beam), { depth: y1 - y0, bevelEnabled: false, curveSegments: 10 });
     g.rotateX(-Math.PI / 2); // extrude depth → +Y
-    const m = new THREE.Mesh(g, mat);
+    const m = new THREE.Mesh(g, [capMat, mat]); // group 0 = caps, 1 = sides
     m.position.y = y0;
     return m;
   };
@@ -66,7 +69,7 @@ function queenMary() {
   // white superstructure decks, stepping in and up
   const decks = [[236, 33, 16, 21.5, 8], [206, 30, 21.5, 26.5, 14], [150, 26, 26.5, 31, 26], [70, 22, 31, 35, 62]];
   for (const [len, beam, y0, y1, x] of decks) {
-    const d = slab(len, beam, y0, y1, whiteMat);
+    const d = slab(len, beam, y0, y1, whiteMat, deckTopMat);
     d.position.x = x;
     ship.add(d);
   }
@@ -142,16 +145,17 @@ export function buildLandmarks(parent) {
   const v = new THREE.Vector3();
   const at = (lat, lon) => geoToWorldFlat(lat, lon, v).clone();
 
-  // Queen Mary: moored in her slip off Pier J, long axis ~18° off east-west
+  // Queen Mary: centered in her slip off Pier J (the map's water strip there),
+  // long axis ~18° off east-west
   const qm = queenMary();
-  qm.ship.position.copy(at(33.752605, -118.190453));
+  qm.ship.position.copy(at(33.752988, -118.189641));
   const bow = new THREE.Vector2(-338, -110).normalize(); // bow toward the WNW
   qm.ship.rotation.y = Math.atan2(-bow.y, bow.x);
   parent.add(qm.ship);
 
   const roof = aquariumRoof();
   roof.position.copy(at(33.76216, -118.19692)).setY(18.3); // on the 18 m building
-  roof.rotation.y = -0.07; // building's long axis is ~4° off north-south
+  roof.rotation.y = -0.24; // building's long axis is ~14° off north-south
   parent.add(roof);
 
   const lh = lighthouse();

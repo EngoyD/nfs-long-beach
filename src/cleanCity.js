@@ -256,12 +256,20 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     ctx.closePath();
   };
   for (const ring of city.water || []) {
-    // the ocean ring is the one reaching far east of downtown
+    // the ocean ring is the one reaching far east of downtown; the LA River
+    // channel (reaching far north) is concrete, so it gets no lawn
     const ocean = ring.some((ll) => ll[0] > -118.15);
+    const river = ring.some((ll) => ll[1] > 33.79);
     traceRing(ring);
-    ctx.strokeStyle = ocean ? '#d8c9a3' : '#4f8a3e';
-    ctx.lineWidth = ((ocean ? 70 : 90) / WORLD) * TEX;
-    ctx.stroke();
+    if (!river) {
+      ctx.strokeStyle = ocean ? '#d8c9a3' : '#4f8a3e';
+      ctx.lineWidth = ((ocean ? 70 : 90) / WORLD) * TEX;
+      ctx.stroke();
+    }
+    // dark water under the water mesh: no pale ground flickering through at
+    // distance, and the car's reflection (which skips the water) sees water
+    ctx.fillStyle = '#1d4f6b';
+    ctx.fill();
   }
   for (const road of city.roads || []) drawRoad(road, '#a7a59f', road.w + 6); // sidewalks
   for (const road of city.roads || []) drawRoad(road, '#3d4047', road.w);
@@ -311,6 +319,7 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     color: 0x1c5a7e, metalness: 0.1, roughness: 0.14,
     normalMap: ripTex, normalScale: new THREE.Vector2(0.28, 0.28),
     envMap: envMap || null, envMapIntensity: 0.9,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   });
   for (const ring of city.water || []) {
     try {
