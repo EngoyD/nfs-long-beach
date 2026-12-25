@@ -59,7 +59,7 @@ body.touch #lapLine { font-size: 12px; }
 body.touch #bestLine { font-size: 11px; }
 body.touch #centerMsg { font-size: 56px; }
 body.touch #centerSub { font-size: 13px; letter-spacing: 2px; }
-body.touch #driftBox { top: 27%; } /* above the car, under the top buttons */
+body.touch #driftBox { top: 25%; } /* above the car, under the top buttons */
 body.touch #scoreLine { font-size: 10px; letter-spacing: 1px; }
 /* portrait phones: smaller steer pads, pedals stacked so nothing overlaps */
 @media (orientation: portrait) {
@@ -73,7 +73,7 @@ body.touch #scoreLine { font-size: 10px; letter-spacing: 1px; }
   body.touch #speedo { bottom: auto; top: 56px; }
   body.touch #nitroWrap { bottom: auto; top: 124px; }
   body.touch #wrongWay { top: 27%; }
-  body.touch #driftBox { top: 36%; }
+  body.touch #driftBox { top: 40.5%; }
   /* the top edge is taken by lap info + minimap: buttons sit under the speedo */
   #touch .tap { top: 146px; }
 }

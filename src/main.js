@@ -1179,7 +1179,7 @@ function tick(now) {
     );
 
     // race logic
-    const evt = race.update(dt, now, physics.pos, physics.vel, freeRoam || mode === 'countdown');
+    const evt = race.update(dt, now, physics.pos, physics.vel, freeRoam || mode === 'countdown', freeRoam);
     if (evt === 'checkpoint') audio.checkpoint();
     else if (evt === 'lap') {
       audio.go();

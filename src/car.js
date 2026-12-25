@@ -88,7 +88,8 @@ function underglow(w, l) {
   );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 0.03;
-  mesh.renderOrder = 3;
+  // draw before main.js's shadow-catcher disc, which writes depth 2 cm higher
+  mesh.renderOrder = 0.5;
   return mesh;
 }
 
@@ -310,7 +311,7 @@ export function buildCar(envMap) {
 
   const exhausts = [new THREE.Vector3(-0.45, 0.3, 2.35), new THREE.Vector3(0.45, 0.3, 2.35)];
 
-  group.traverse((o) => { if (o.isMesh && o !== shadow && o !== glow) o.castShadow = true; });
+  group.traverse((o) => { if (o.isMesh && o !== shadow && o !== glow && !cones.includes(o)) o.castShadow = true; });
 
   let wheelAngle = 0;
   const api = {

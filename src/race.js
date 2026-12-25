@@ -150,14 +150,14 @@ export class Race {
   }
 
   // Returns event: null | 'checkpoint' | 'lap' | 'finish'
-  update(dt, now, carPos, carVel, freeRoam) {
+  update(dt, now, carPos, carVel, freeRoam, hideGates = freeRoam) {
     // ring pulse
     const t = now / 1000;
     for (let i = 0; i < this.rings.length; i++) {
       const ring = this.rings[i];
       const isNext = i === this.idx && this.started && !this.finished && !freeRoam;
       // free roam: gates only clutter the view (and the spawn sits inside one)
-      ring.visible = !freeRoam;
+      ring.visible = !hideGates;
       const mat = ring.material;
       if (isNext) {
         mat.color.setHex(0xff2ea6);
