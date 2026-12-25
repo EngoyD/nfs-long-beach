@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { geoToWorldFlat } from './tiles.js';
+import { buildPalms } from './palms.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -405,18 +406,35 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
       heads.setMatrixAt(i, m);
     });
     world.add(poles, heads);
+
+    // Pools of lamp light on the asphalt: additive radial decals, night only.
+    const pc = document.createElement('canvas');
+    pc.width = pc.height = 128;
+    const pctx = pc.getContext('2d');
+    const pg = pctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    pg.addColorStop(0, 'rgba(255,205,140,0.9)');
+    pg.addColorStop(0.35, 'rgba(255,180,110,0.42)');
+    pg.addColorStop(1, 'rgba(255,160,90,0)');
+    pctx.fillStyle = pg;
+    pctx.fillRect(0, 0, 128, 128);
+    const poolGeo = new THREE.PlaneGeometry(15, 15);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, fog: true,
+    });
+    const pools = new THREE.InstancedMesh(poolGeo, poolMat, spots.length);
+    spots.forEach((s, i) => {
+      m.makeTranslation(s.x, 0.1, s.z);
+      pools.setMatrixAt(i, m);
+    });
+    pools.renderOrder = 1;
+    world.add(pools);
+    night.pools = poolMat;
   }
 
-  // ---------- Palms along the circuit.
+  // ---------- Palms along the circuit (same authored palm as photoreal mode).
   if (circuitXZ && circuitXZ.length) {
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 7, 6);
-    trunkGeo.translate(0, 3.5, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a4036, roughness: 0.9 });
-    const frondGeo = new THREE.ConeGeometry(2.1, 1.2, 7);
-    frondGeo.translate(0, 7.2, 0);
-    const frondMat = new THREE.MeshStandardMaterial({
-      color: 0x2c4a30, roughness: 0.85, flatShading: true,
-    });
     let seed = 4242;
     const rand = () => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -432,21 +450,10 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
       for (const side of [-1, 1]) {
         if (rand() < 0.45) continue;
         const off = 11 + rand() * 5;
-        spots.push({ x: a.x + nx * off * side, z: a.z + nz * off * side, s: 0.8 + rand() * 0.5, r: rand() * Math.PI * 2 });
+        spots.push({ x: a.x + nx * off * side, z: a.z + nz * off * side });
       }
     }
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
-    const fronds = new THREE.InstancedMesh(frondGeo, frondMat, spots.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    spots.forEach((s, i) => {
-      q.setFromAxisAngle(up, s.r);
-      m.compose(new THREE.Vector3(s.x, 0, s.z), q, new THREE.Vector3(s.s, s.s, s.s));
-      trunks.setMatrixAt(i, m);
-      fronds.setMatrixAt(i, m);
-    });
-    world.add(trunks, fronds);
+    buildPalms(world, spots, 0);
   }
 
   scene.add(world);
@@ -457,6 +464,7 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     setNight(on) {
       for (const m of night.mats) m.emissiveIntensity = on ? 1.15 : 0.12;
       for (const m of night.lights) m.color.setHex(0xffd9a0).multiplyScalar(on ? 4 : 1);
+      if (night.pools) night.pools.opacity = on ? 0.55 : 0;
     },
   };
 }

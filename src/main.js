@@ -64,6 +64,39 @@ skyU.rayleigh.value = 1.1;
 skyU.mieCoefficient.value = 0.0015;
 skyU.mieDirectionalG.value = 0.8;
 
+// Night sky stars: a fixed dome of points, shown only at night.
+const stars = (() => {
+  const N = 2600;
+  const pos = new Float32Array(N * 3);
+  const col = new Float32Array(N * 3);
+  let seed = 1337;
+  const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  for (let i = 0; i < N; i++) {
+    const az = rand() * Math.PI * 2;
+    const el = Math.asin(0.06 + rand() * 0.94); // upper sky only
+    const r = 20000;
+    pos[i * 3] = Math.cos(el) * Math.cos(az) * r;
+    pos[i * 3 + 1] = Math.sin(el) * r;
+    pos[i * 3 + 2] = Math.cos(el) * Math.sin(az) * r;
+    const b = 0.35 + rand() ** 3 * 1.4; // mostly faint, a few bright
+    const warm = rand();
+    col[i * 3] = b * (0.85 + warm * 0.15);
+    col[i * 3 + 1] = b * 0.9;
+    col[i * 3 + 2] = b * (1.0 - warm * 0.15);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false,
+    transparent: true, depthWrite: false,
+  }));
+  pts.frustumCulled = false;
+  pts.visible = false;
+  scene.add(pts);
+  return pts;
+})();
+
 const hemi = new THREE.HemisphereLight(0xbdd4ff, 0x8a7c68, 1.05);
 scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xffe0b0, 2.0);
@@ -125,7 +158,9 @@ function applyTimeOfDay() {
     hemi.intensity = 0.95;
     sunLight.intensity = 0.12;
     bloom.strength = 0.62;
+    stars.visible = true;
   } else {
+    stars.visible = false;
     setSun(24, 55);
     scene.fog.color.setHex(0xc9cdd2);
     scene.fog.density = 0.00026;
@@ -1197,6 +1232,7 @@ function tick(now) {
     scoutCam.updateMatrixWorld();
     tiles.update();
   }
+  stars.position.copy(camera.position);
   cinematic.material.uniforms.time.value = now / 1000;
   cinematic.material.uniforms.motion.value =
     Math.max(0, physics.speed / TOP_SPEED - 0.35) * 0.05 + (physics.nitroActive ? 0.045 : 0);
