@@ -357,13 +357,14 @@ export class CarPhysics {
       let accel = 21 * (1 - Math.max(0, fSpeed / topSpeed) * 0.82);
       if (this.nitroActive) accel *= 1.6;
       if (fSpeed < 0) accel = 30; // braking out of reverse
-      this.vel.addScaledVector(fwd, accel * dt);
+      // analog trigger scales the pedal; keyboard/touch always send 1
+      this.vel.addScaledVector(fwd, accel * input.throttle * dt);
     }
     if (input.brake > 0) {
       if (fSpeed > 0.8) {
-        this.vel.addScaledVector(fwd, -32 * dt); // brake
+        this.vel.addScaledVector(fwd, -32 * input.brake * dt); // brake
       } else {
-        this.vel.addScaledVector(fwd, -11 * dt); // reverse
+        this.vel.addScaledVector(fwd, -11 * input.brake * dt); // reverse
         if (this.vel.dot(fwd) < -13) this.vel.addScaledVector(fwd, 11 * dt);
       }
     }

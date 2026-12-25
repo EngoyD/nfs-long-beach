@@ -73,6 +73,14 @@
     border-radius: 50%; box-shadow: 0 0 22px rgba(46,230,255,.25), inset 0 0 30px rgba(0,0,0,.6);
   }
 
+  #scoreLine { font-size: 13px; color: var(--neon-magenta); letter-spacing: 2px; margin-top: 4px; }
+  #driftBox {
+    position: absolute; left: 50%; top: 70%; transform: translate(-50%,-50%) skewX(-8deg);
+    text-align: center; font-style: italic; text-shadow: 0 0 22px rgba(255,46,166,.8), 0 3px 8px rgba(0,0,0,.9);
+  }
+  #driftPts { font-size: 46px; line-height: 1; }
+  #driftMult { font-size: 15px; letter-spacing: 4px; color: var(--neon-magenta); margin-top: 4px; }
+
   #hint {
     position: absolute; left: 34px; bottom: 26px; font-size: 12px; color: #8a93a6;
     letter-spacing: 1px; font-family: Arial, sans-serif; line-height: 1.7;
@@ -142,7 +150,9 @@
     <div id="timer">0:00.0</div>
     <div id="lapLine">LAP 1/3</div>
     <div id="bestLine"></div>
+    <div id="scoreLine"></div>
   </div>
+  <div id="driftBox" class="hidden"><div id="driftPts">0</div><div id="driftMult">DRIFT x1</div></div>
   <canvas id="minimap" width="380" height="380"></canvas>
   <div id="speedo">
     <div id="speedVal">0</div>
@@ -202,7 +212,8 @@
     </div>
     <div class="controls">
       <b>W/S</b> throttle &amp; brake &nbsp;&middot;&nbsp; <b>A/D</b> steer &nbsp;&middot;&nbsp; <b>SPACE</b> handbrake / drift &nbsp;&middot;&nbsp;
-      <b>SHIFT</b> nitro &nbsp;&middot;&nbsp; <b>R</b> reset to track &nbsp;&middot;&nbsp; <b>C</b> camera &nbsp;&middot;&nbsp; <b>M</b> mute
+      <b>SHIFT</b> nitro &nbsp;&middot;&nbsp; <b>R</b> reset to track &nbsp;&middot;&nbsp; <b>C</b> camera &nbsp;&middot;&nbsp; <b>M</b> mute<br>
+      <b>CONTROLLER</b> RT gas &middot; LT brake &middot; stick steer &middot; A drift &middot; X/RB nitro &middot; Y camera &middot; VIEW reset &middot; START menu
     </div>
   </div>
 </div>

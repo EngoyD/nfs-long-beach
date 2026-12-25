@@ -23,6 +23,9 @@ import { buildCleanCity } from './cleanCity.js';
 import { buildRoad, buildCorridor, buildRoadNetwork } from './road.js';
 import { buildPalms, buildTreeGrid } from './palms.js';
 import circuitPath from './circuit-path.json';
+import { initTouchControls, isTouchDevice } from './touch.js';
+import { DriftScore, fmtPts } from './drift.js';
+import { Ghost } from './ghost.js';
 
 const KEY_STORAGE = 'nfslb_gmaps_key';
 const QUALITY_STORAGE = 'nfslb_quality';
@@ -37,7 +40,8 @@ const DEFAULT_QUALITY = 0; // ULTRA — cruising speeds leave streaming headroom
 // ---------- Renderer / scene ----------
 const app = document.getElementById('app');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// phones/tablets: 1.5× keeps the post chain affordable at retina DPRs
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouchDevice ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.86;
@@ -275,6 +279,10 @@ function updateCarEnv() {
 const carVisual = new THREE.Group(); // extra lean/pitch applied to children? kept simple: rotate group directly
 const physics = new CarPhysics();
 const hud = new Hud();
+initTouchControls(document.getElementById('hud'));
+const drift = new DriftScore();
+const ghost = new Ghost(scene);
+let worldKey = 'none';     // 'tiles' | 'clean' | 'synth' — ghosts are stored per world
 const audio = new GameAudio();
 onFirstInteraction(() => audio.init());
 const smoke = new SmokePool(scene);
@@ -290,6 +298,7 @@ loadRealCar(envMap).then((real) => {
   scene.add(car.group);
   rigCar(car);
   flames = new NitroFlames(car.group, car.exhausts);
+  if (ghost.mesh) ghost.buildMesh(car.group); // ghost matches the new body
   if (envSwapped) {
     for (const m of [car.paint, car.glassMat]) {
       m.envMap = cubeRT.texture;
@@ -614,6 +623,7 @@ $('demoBtn').addEventListener('click', () => startWorld(null));
 
 $('resumeBtn').addEventListener('click', togglePause);
 $('restartBtn').addEventListener('click', () => {
+  ghost.stop();
   freeRoam = false;
   modeBtn.textContent = 'SWITCH TO FREE ROAM';
   paused = false;
@@ -627,6 +637,7 @@ $('modeBtn').addEventListener('click', () => {
   paused = false;
   hide(pauseEl);
   audio.setPaused(false);
+  ghost.stop();
   if (!freeRoam) startCountdown();
   else { hud.clearMessages(); mode = 'freeroam'; }
 });
@@ -662,6 +673,7 @@ async function startWorld(apiKey) {
   hide(keyScreen);
   audio.init();
   if (apiKey) {
+    worldKey = 'tiles';
     mode = 'loading';
     show(loadingEl);
     slippy.initGoogle(apiKey); // live Google map in the minimap
@@ -729,6 +741,7 @@ async function startWorld(apiKey) {
       }
     } catch (e) { console.error('clean city failed, falling back:', e); }
     if (clean) {
+      worldKey = 'clean';
       demo = clean;
       // crisp circuit ribbon on the flat world (near-zero lift — flat ground)
       const pts = circuitPath.points.map((p) => geoToWorldFlat(p.lat, p.lon));
@@ -738,6 +751,7 @@ async function startWorld(apiKey) {
       nightMode = (localStorage.getItem(TOD_STORAGE) ?? 'night') === 'night';
       applyTimeOfDay();
     } else {
+      worldKey = 'synth';
       demo = buildDemoWorld(scene, circuitXZ);
       scene.fog = new THREE.FogExp2(0x0a0c14, 0.0011);
       setSun(-6, 205); // night for the synthwave fallback
@@ -785,6 +799,8 @@ function readyToDrive() {
 }
 
 function startCountdown() {
+  ghost.stop();
+  drift.reset();
   hud.show();
   hud.clearMessages();
   race.started = false;
@@ -1057,6 +1073,11 @@ function tick(now) {
       audio.go();
       race.start(now);
       mode = freeRoam ? 'freeroam' : 'race';
+      if (!freeRoam) {
+        ghost.load(worldKey, race.worldPos[0]);
+        ghost.startLap(car.group);
+        if (ghost.lapTime) hud.sub(`GHOST ${formatTime(ghost.lapTime)}`, 2000);
+      }
     }
   }
 
@@ -1071,6 +1092,19 @@ function tick(now) {
     physics.update(dt, effInput, sampleCarGround, sampleObstacles);
 
     if (wantReset || physics.pos.y < -120 || physics.airTime > 5) resetCar();
+
+    // drift chains (bank / wipe call-outs)
+    if (!inputLocked) {
+      const de = drift.update(dt, physics);
+      if (de && de.type === 'bank' && de.points >= 300) {
+        hud.sub(`+${fmtPts(de.points)} DRIFT${de.newBest ? ' — NEW BEST CHAIN' : ''}`, 1800);
+        audio.checkpoint();
+      } else if (de && de.type === 'wipe') {
+        hud.sub('DRIFT LOST', 1200);
+      }
+    }
+    hud.drift(drift);
+    if (mode === 'race') ghost.update(dt, physics.pos, physics.yaw);
 
     // remember safe pose for free-roam resets
     safeTimer += dt;
@@ -1098,9 +1132,13 @@ function tick(now) {
     if (evt === 'checkpoint') audio.checkpoint();
     else if (evt === 'lap') {
       audio.go();
+      const newGhost = ghost.finishLap(race.lastLap);
+      ghost.startLap(car.group);
       hud.message(race.lap === 3 ? 'FINAL LAP' : `LAP ${race.lap}`, 1500);
-      hud.sub(`LAST LAP ${formatTime(race.lastLap)}`, 2600);
+      hud.sub(`LAST LAP ${formatTime(race.lastLap)}${newGhost ? ' — NEW GHOST' : ''}`, 2600);
     } else if (evt === 'finish') {
+      ghost.finishLap(race.lastLap);
+      ghost.stop();
       mode = 'finished';
       hud.message('RACE COMPLETE', 0);
       hud.sub(`TOTAL ${formatTime(race.totalTime(now))} — BEST LAP ${formatTime(race.best)} — ESC TO RESTART`, 0);

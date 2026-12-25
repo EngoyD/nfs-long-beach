@@ -1,5 +1,6 @@
 // DOM HUD + circular minimap.
 import { formatTime, LAPS } from './race.js';
+import { fmtPts } from './drift.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,6 +11,8 @@ export class Hud {
       timer: $('timer'), lapLine: $('lapLine'), bestLine: $('bestLine'),
       wrongWay: $('wrongWay'), centerMsg: $('centerMsg'), centerSub: $('centerSub'),
       minimap: $('minimap'),
+      driftBox: $('driftBox'), driftPts: $('driftPts'), driftMult: $('driftMult'),
+      scoreLine: $('scoreLine'),
     };
     this.mm = this.el.minimap.getContext('2d');
     this.msgTimer = null;
@@ -61,6 +64,18 @@ export class Hud {
     if (race.best) parts.push(`BEST ${formatTime(race.best)}`);
     this.el.bestLine.textContent = parts.join('  ·  ');
     this.el.wrongWay.classList.toggle('hidden', !race.wrongWay || race.finished);
+  }
+
+  // Live drift chain (center) + session total / best chain (top-left).
+  drift(ds) {
+    this.el.driftBox.classList.toggle('hidden', !ds.active);
+    if (ds.active) {
+      this.el.driftPts.textContent = fmtPts(ds.chain);
+      this.el.driftMult.textContent = `DRIFT x${ds.mult}`;
+    }
+    this.el.scoreLine.textContent = ds.total || ds.best
+      ? `DRIFT ${fmtPts(ds.total)}  ·  BEST CHAIN ${fmtPts(ds.best)}`
+      : '';
   }
 
   // Minimap: fixed north-up projection of circuit + car.
