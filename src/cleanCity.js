@@ -412,12 +412,13 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     pc.width = pc.height = 128;
     const pctx = pc.getContext('2d');
     const pg = pctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    pg.addColorStop(0, 'rgba(255,205,140,0.9)');
-    pg.addColorStop(0.35, 'rgba(255,180,110,0.42)');
+    pg.addColorStop(0, 'rgba(255,214,150,1)');
+    pg.addColorStop(0.3, 'rgba(255,190,115,0.55)');
+    pg.addColorStop(0.7, 'rgba(255,170,95,0.12)');
     pg.addColorStop(1, 'rgba(255,160,90,0)');
     pctx.fillStyle = pg;
     pctx.fillRect(0, 0, 128, 128);
-    const poolGeo = new THREE.PlaneGeometry(15, 15);
+    const poolGeo = new THREE.PlaneGeometry(13, 13);
     poolGeo.rotateX(-Math.PI / 2);
     const poolMat = new THREE.MeshBasicMaterial({
       map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0,
@@ -467,7 +468,7 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
       for (const m of night.lights) m.color.setHex(0xffd9a0).multiplyScalar(on ? 4 : 1);
       if (night.pools) {
         night.pools.visible = on; // skip the fill cost entirely by day
-        night.pools.material.opacity = on ? 0.55 : 0;
+        night.pools.material.opacity = on ? 0.8 : 0;
       }
     },
   };

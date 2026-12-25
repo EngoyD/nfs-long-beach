@@ -68,10 +68,21 @@ export class Race {
       this.heightsPending.push(i);
     }
 
-    // Direction chevron floating above car.
-    const arrowGeo = new THREE.ConeGeometry(0.5, 1.4, 4);
-    arrowGeo.rotateX(Math.PI / 2); // point -Z? cone points +Y → after rotateX(PI/2) points +Z; flip via lookAt target
-    this.arrow = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xffb02e }));
+    // Direction chevron floating above car: a flat arrow (the old upright
+    // cone read as a big yellow diamond from the chase camera).
+    const chev = new THREE.Shape();
+    chev.moveTo(0, 0.9);
+    chev.lineTo(0.85, -0.35);
+    chev.lineTo(0.38, -0.35);
+    chev.lineTo(0, 0.25);
+    chev.lineTo(-0.38, -0.35);
+    chev.lineTo(-0.85, -0.35);
+    chev.closePath();
+    const arrowGeo = new THREE.ShapeGeometry(chev);
+    arrowGeo.rotateX(Math.PI / 2); // +Y tip → +Z, which lookAt aims at the gate
+    this.arrow = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({
+      color: 0xffb02e, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false,
+    }));
     this.arrow.material.color.multiplyScalar(2);
     this.scene.add(this.arrow);
   }
@@ -145,6 +156,8 @@ export class Race {
     for (let i = 0; i < this.rings.length; i++) {
       const ring = this.rings[i];
       const isNext = i === this.idx && this.started && !this.finished && !freeRoam;
+      // free roam: gates only clutter the view (and the spawn sits inside one)
+      ring.visible = !freeRoam;
       const mat = ring.material;
       if (isNext) {
         mat.color.setHex(0xff2ea6);
@@ -155,6 +168,10 @@ export class Race {
         mat.color.setHex(0x2ee6ff);
         mat.opacity = freeRoam ? 0.12 : 0.3;
         ring.scale.setScalar(1);
+        // a gate the car is sitting in (start line, a reset) fades out
+        // instead of filling the screen edges
+        const d = Math.hypot(ring.position.x - carPos.x, ring.position.z - carPos.z);
+        if (d < 24) mat.opacity *= Math.max(0, (d - 6) / 18);
       }
     }
 
@@ -168,8 +185,9 @@ export class Race {
     // arrow above car
     if (this.arrow) {
       this.arrow.visible = true;
-      this.arrow.position.set(carPos.x, carPos.y + 3.1, carPos.z);
-      this.arrow.lookAt(target.x, carPos.y + 3.1, target.z);
+      this.arrow.position.set(carPos.x, carPos.y + 2.6, carPos.z);
+      this.arrow.lookAt(target.x, carPos.y + 2.6, target.z);
+      this.arrow.rotateX(-0.85); // tip up toward the chase camera so it reads
     }
 
     // wrong-way detection

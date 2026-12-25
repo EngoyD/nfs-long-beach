@@ -42,6 +42,56 @@ function blurDiscTexture() {
   return tex;
 }
 
+// Headlight beam volume: tip at the lamp, widening ahead, fading out with
+// distance (the old cone was flipped — wide at the bumper, a point 13 m out).
+let _beamTex = null;
+function beamGeometry() {
+  const g = new THREE.ConeGeometry(2.6, 16, 20, 1, true);
+  g.rotateX(Math.PI / 2); // tip (+Y) → +Z (at the lamp), base → -Z (ahead)
+  return g;
+}
+function beamAlpha() {
+  if (_beamTex) return _beamTex;
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 128); // top = tip (uv.y 1)
+  g.addColorStop(0, '#000');
+  g.addColorStop(0.06, '#fff');
+  g.addColorStop(0.45, '#555');
+  g.addColorStop(1, '#000');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 128);
+  _beamTex = new THREE.CanvasTexture(c);
+  return _beamTex;
+}
+
+// Underglow: an additive neon pool on the road. A real PointLight here lit
+// the body from below and speckled the paint and asphalt with pink noise.
+function underglow(w, l) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,60,180,0.75)');
+  g.addColorStop(0.5, 'rgba(255,46,166,0.4)');
+  g.addColorStop(1, 'rgba(255,46,166,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, l),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.03;
+  mesh.renderOrder = 3;
+  return mesh;
+}
+
 function buildWheel(envMap, side) {
   // steer (yaw) → spin (roll) → geometry. Calipers live in steer: they don't spin.
   const steer = new THREE.Group();
@@ -214,15 +264,14 @@ export function buildCar(envMap) {
   }
 
   // ---- Underglow + headlight spots + night light cones.
-  const glow = new THREE.PointLight(0xff2ea6, 30, 7);
-  glow.position.set(0, 0.15, 0);
+  const glow = underglow(3.6, 6.4);
   group.add(glow);
 
   const spots = [];
   const cones = [];
   const coneMat = new THREE.MeshBasicMaterial({
     color: 0xbcd8ff, transparent: true, opacity: 0, depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.AdditiveBlending, alphaMap: beamAlpha(), side: THREE.DoubleSide,
   });
   for (const sx of [-0.55, 0.55]) {
     const spot = new THREE.SpotLight(0xeaf4ff, 60, 70, 0.45, 0.5, 1.2);
@@ -232,10 +281,8 @@ export function buildCar(envMap) {
     group.add(spot.target);
     spots.push(spot);
 
-    const coneGeo = new THREE.ConeGeometry(1.7, 13, 16, 1, true);
-    coneGeo.rotateX(-Math.PI / 2); // point down -Z... cone tip toward car
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.position.set(sx, 0.45, -2.3 - 6.5);
+    const cone = new THREE.Mesh(beamGeometry(), coneMat);
+    cone.position.set(sx, 0.45, -2.3 - 8);
     cones.push(cone);
     group.add(cone);
   }
@@ -263,7 +310,7 @@ export function buildCar(envMap) {
 
   const exhausts = [new THREE.Vector3(-0.45, 0.3, 2.35), new THREE.Vector3(0.45, 0.3, 2.35)];
 
-  group.traverse((o) => { if (o.isMesh && o !== shadow) o.castShadow = true; });
+  group.traverse((o) => { if (o.isMesh && o !== shadow && o !== glow) o.castShadow = true; });
 
   let wheelAngle = 0;
   const api = {
@@ -289,8 +336,8 @@ export function buildCar(envMap) {
 
     setNight(on) {
       for (const s of spots) s.intensity = on ? 160 : 60;
-      glow.intensity = on ? 45 : 30;
-      coneMat.opacity = on ? 0.055 : 0;
+      glow.material.opacity = on ? 0.6 : 0.3;
+      coneMat.opacity = on ? 0.09 : 0;
       headMat.color.setHex(0xffffff).multiplyScalar(on ? 6 : 4);
     },
   };
@@ -553,13 +600,12 @@ export async function loadRealCar(envMap) {
   group.add(tail);
 
   // Underglow, headlight spots, night beam cones.
-  const glow = new THREE.PointLight(0xff2ea6, 22, 4.5);
-  glow.position.set(0, 0.08, 0);
+  const glow = underglow(3.4, 6.2);
   group.add(glow);
   const spots = [];
   const coneMat = new THREE.MeshBasicMaterial({
     color: 0xbcd8ff, transparent: true, opacity: 0, depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.AdditiveBlending, alphaMap: beamAlpha(), side: THREE.DoubleSide,
   });
   for (const sx of [-0.55, 0.55]) {
     const spot = new THREE.SpotLight(0xeaf4ff, 60, 70, 0.45, 0.5, 1.2);
@@ -568,10 +614,8 @@ export async function loadRealCar(envMap) {
     group.add(spot);
     group.add(spot.target);
     spots.push(spot);
-    const coneGeo = new THREE.ConeGeometry(1.7, 13, 16, 1, true);
-    coneGeo.rotateX(-Math.PI / 2);
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.position.set(sx, 0.5, frontZ - 6.5);
+    const cone = new THREE.Mesh(beamGeometry(), coneMat);
+    cone.position.set(sx, 0.5, frontZ - 8);
     group.add(cone);
   }
 
@@ -621,8 +665,8 @@ export async function loadRealCar(envMap) {
     },
     setNight(on) {
       for (const s of spots) s.intensity = on ? 160 : 60;
-      glow.intensity = on ? 34 : 22;
-      coneMat.opacity = on ? 0.055 : 0;
+      glow.material.opacity = on ? 0.6 : 0.3;
+      coneMat.opacity = on ? 0.09 : 0;
       headMat.color.setHex(0xffffff).multiplyScalar(on ? 6 : 4);
     },
   };

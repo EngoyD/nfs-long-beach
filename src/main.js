@@ -941,7 +941,9 @@ function updateCamera(dt, snap = false) {
 
   const speedNorm = Math.min(physics.speed / NITRO_TOP_SPEED, 1);
   // narrower base FOV: distant buildings render larger → visibly sharper
-  const targetFov = 58 + speedNorm * 14 + (physics.nitroActive ? 6 : 0);
+  // portrait screens: widen the vertical FOV so the road isn't a narrow slot
+  const baseFov = camera.aspect < 1 ? 58 + (1 - camera.aspect) * 40 : 58;
+  const targetFov = baseFov + speedNorm * 14 + (physics.nitroActive ? 6 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5);
   camera.updateProjectionMatrix();
 }
@@ -1279,6 +1281,7 @@ window.__teleport = (i) => {
   snapCamera();
 };
 window.__post = { bloom, cinematic, fxaa };
+window.__physics = physics;
 window.__game = () => ({
   mode, paused, freeRoam, countdownT,
   speed: physics.speed, pos: physics.pos.toArray().map((v) => v.toFixed(1)),
