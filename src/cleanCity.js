@@ -430,7 +430,8 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     });
     pools.renderOrder = 1;
     world.add(pools);
-    night.pools = poolMat;
+    pools.visible = false;
+    night.pools = pools;
   }
 
   // ---------- Palms along the circuit (same authored palm as photoreal mode).
@@ -464,7 +465,10 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     setNight(on) {
       for (const m of night.mats) m.emissiveIntensity = on ? 1.15 : 0.12;
       for (const m of night.lights) m.color.setHex(0xffd9a0).multiplyScalar(on ? 4 : 1);
-      if (night.pools) night.pools.opacity = on ? 0.55 : 0;
+      if (night.pools) {
+        night.pools.visible = on; // skip the fill cost entirely by day
+        night.pools.material.opacity = on ? 0.55 : 0;
+      }
     },
   };
 }

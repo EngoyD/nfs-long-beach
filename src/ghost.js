@@ -42,8 +42,9 @@ export class Ghost {
     m.traverse((o) => {
       if (o.isLight) drop.push(o);
       else if (o.isMesh) {
-        // skip the blob shadow / beam cones / blur discs (transparent extras)
-        if (o.material && o.material.transparent) { o.visible = false; return; }
+        // body panels are lit materials; light bars, flames, beam cones,
+        // blur discs and the blob shadow are unlit extras — leave them out
+        if (o.material && o.material.isMeshBasicMaterial) { o.visible = false; return; }
         o.material = mat;
         o.castShadow = false;
         o.layers.set(1);

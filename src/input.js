@@ -53,15 +53,12 @@ const PAD_ONESHOT = { 3: 'KeyC', 8: 'KeyR', 9: 'Escape' };
 const padPrev = {};
 const STICK_DEADZONE = 0.12;
 
+// standard mapping only: odd HID devices (laptop accelerometers etc.) report
+// as gamepads with axes resting off-center and would steer on their own
 function readPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  let any = null;
-  for (const p of pads) {
-    if (!p || !p.connected) continue;
-    if (p.mapping === 'standard') return p;
-    any = any || p;
-  }
-  return any;
+  for (const p of pads) if (p && p.connected && p.mapping === 'standard') return p;
+  return null;
 }
 
 function btn(p, i) {
@@ -122,7 +119,7 @@ export function updateInput() {
     if (btn(pad, 2) > 0.5 || btn(pad, 5) > 0.5) nitro = true;
     for (const [i, code] of Object.entries(PAD_ONESHOT)) {
       const down = btn(pad, Number(i)) > 0.5;
-      if (down && !padPrev[i]) { pressed.add(code); fireFirst(); }
+      if (down && !padPrev[i]) pressed.add(code);
       padPrev[i] = down;
     }
   }

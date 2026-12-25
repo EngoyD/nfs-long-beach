@@ -2,8 +2,8 @@
 // codes as the keyboard (touchKeys), so the physics path is identical.
 import { touchKeys, pressed, fireFirst } from './input.js';
 
-export const isTouchDevice = window.matchMedia('(pointer: coarse)').matches
-  || 'ontouchstart' in window;
+// phones/tablets only — touchscreen laptops report hover + a fine pointer
+export const isTouchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 const HOLD = [
   // [id, label, key code, css class]
@@ -46,10 +46,11 @@ const CSS = `
 #touch #tCam { left: 50%; transform: translateX(-27px); }
 #touch #tReset { left: 50%; transform: translateX(36px); }
 body.touch #hint { display: none; }
-body.touch #speedo { right: auto; left: 50%; bottom: auto; top: 56px; transform: translateX(-50%); text-align: center; }
+/* landscape: speedo + nitro sit bottom-center between the two thumb clusters */
+body.touch #speedo { right: auto; left: 50%; bottom: 40px; transform: translateX(-50%); text-align: center; }
 body.touch #speedVal { font-size: 46px; }
 body.touch #speedUnit { font-size: 12px; }
-body.touch #nitroWrap { right: auto; left: 50%; bottom: auto; top: 124px; width: 150px; height: 8px; transform: translateX(-50%) skewX(-18deg); }
+body.touch #nitroWrap { right: auto; left: 50%; bottom: 26px; width: 150px; height: 8px; transform: translateX(-50%) skewX(-18deg); }
 body.touch #nitroLabel { display: none; }
 body.touch #minimap { width: 118px; height: 118px; top: 14px; right: 14px; }
 body.touch #raceInfo { left: 14px; top: 14px; }
@@ -59,6 +60,20 @@ body.touch #bestLine { font-size: 11px; }
 body.touch #centerMsg { font-size: 56px; }
 body.touch #centerSub { font-size: 13px; letter-spacing: 2px; }
 body.touch #driftBox { top: 62%; }
+body.touch #scoreLine { font-size: 10px; letter-spacing: 1px; }
+/* portrait phones: smaller steer pads, pedals stacked so nothing overlaps */
+@media (orientation: portrait) {
+  #touch .steer { width: 80px; height: 80px; }
+  #touch .left { left: 14px; }
+  #touch .right { left: 102px; }
+  #touch .gas { right: 14px; }
+  #touch .brake { right: 22px; bottom: 138px; }
+  #touch .drift { right: 112px; bottom: 46px; }
+  #touch .nos { right: 112px; bottom: 132px; }
+  body.touch #speedo { bottom: auto; top: 56px; }
+  body.touch #nitroWrap { bottom: auto; top: 124px; }
+  body.touch #wrongWay { top: 27%; }
+}
 `;
 
 export function initTouchControls(hudEl) {
@@ -109,7 +124,10 @@ export function initTouchControls(hudEl) {
     });
   }
 
-  // a long-press on the canvas must not open the iOS callout / context menu
-  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  // a long-press while driving must not open the callout / context menu
+  // (kept off the key screen so long-press paste still works there)
+  for (const el of [document.getElementById('app'), hudEl]) {
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   return true;
 }

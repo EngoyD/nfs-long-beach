@@ -98,7 +98,13 @@ export class GameAudio {
   go() { this.beep(880, 0.4, 0.32); }
   crash(intensity = 1) { this.beep(90, 0.15, Math.min(0.4, 0.18 * intensity)); }
 
+  // resume a context the browser created suspended (no gesture yet)
+  unlock() {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.paused) this.ctx.resume();
+  }
+
   setPaused(p) {
+    this.paused = p;
     if (!this.ctx) return;
     if (p) this.ctx.suspend();
     else this.ctx.resume();

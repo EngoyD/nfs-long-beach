@@ -320,6 +320,9 @@ const ghost = new Ghost(scene);
 let worldKey = 'none';     // 'tiles' | 'clean' | 'synth' — ghosts are stored per world
 const audio = new GameAudio();
 onFirstInteraction(() => audio.init());
+// mobile Safari/Chrome only unlock audio on a completed gesture
+window.addEventListener('pointerup', () => audio.unlock());
+window.addEventListener('keydown', () => audio.unlock());
 const smoke = new SmokePool(scene);
 let flames = new NitroFlames(car.group, car.exhausts);
 
@@ -612,6 +615,7 @@ function resetCar() {
   if (ground) p.y = ground.y;
   carGround.y = null; // forget stale ground after a teleport
   carGround.miss = 0;
+  drift.reset(); // a reset never banks a chain
   physics.place(p, pose.yaw);
   snapCamera();
 }
@@ -863,24 +867,30 @@ const _offDir = new THREE.Vector3();
 
 // Free look: drag orbits the chase camera around the car, wheel zooms,
 // recenters itself shortly after release.
-const look = { az: 0, pitch: 0, dist: 1, lastX: 0, lastY: 0, dragging: false, lastInput: 0 };
+const look = { az: 0, pitch: 0, dist: 1, lastX: 0, lastY: 0, dragging: false, lastInput: 0, id: null };
+renderer.domElement.style.touchAction = 'none';
 renderer.domElement.addEventListener('pointerdown', (e) => {
   look.dragging = true;
+  look.id = e.pointerId; // only this finger/mouse drives the orbit
   look.lastX = e.clientX;
   look.lastY = e.clientY;
 });
 window.addEventListener('pointermove', (e) => {
-  if (!look.dragging) return;
+  if (!look.dragging || e.pointerId !== look.id) return;
   look.az -= (e.clientX - look.lastX) * 0.006;
   look.pitch = THREE.MathUtils.clamp(look.pitch + (e.clientY - look.lastY) * 0.004, -0.35, 0.85);
   look.lastX = e.clientX;
   look.lastY = e.clientY;
   look.lastInput = performance.now();
 });
-window.addEventListener('pointerup', () => {
+function endLook(e) {
+  if (e.pointerId !== look.id) return;
   look.dragging = false;
+  look.id = null;
   look.lastInput = performance.now();
-});
+}
+window.addEventListener('pointerup', endLook);
+window.addEventListener('pointercancel', endLook);
 window.addEventListener('wheel', (e) => {
   look.dist = THREE.MathUtils.clamp(look.dist * (1 + e.deltaY * 0.0012), 0.45, 2.4);
 }, { passive: true });
