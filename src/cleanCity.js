@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { geoToWorldFlat } from './tiles.js';
 import { buildPalms } from './palms.js';
+import { buildLandmarks } from './landmarks.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -219,11 +220,13 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
   const ctx = c.getContext('2d');
   const px = (x) => (x / WORLD + 0.5) * TEX;
   const pz = (z) => (z / WORLD + 0.5) * TEX;
-  ctx.fillStyle = '#2b2f38';
+  // light concrete between streets (downtown Long Beach is pale pavement and
+  // plazas, not black asphalt), darker asphalt on the roads drawn below
+  ctx.fillStyle = '#9d9a92';
   ctx.fillRect(0, 0, TEX, TEX);
   for (let i = 0; i < 26000; i++) {
-    const g = 28 + Math.random() * 34 | 0;
-    ctx.fillStyle = `rgba(${g},${g},${g + 6},0.25)`;
+    const g = 110 + Math.random() * 50 | 0;
+    ctx.fillStyle = `rgba(${g},${g},${g - 4},0.25)`;
     ctx.fillRect(Math.random() * TEX, Math.random() * TEX, 2, 2);
   }
   ctx.lineCap = 'round';
@@ -239,8 +242,29 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     });
     ctx.stroke();
   };
-  for (const road of city.roads || []) drawRoad(road, '#34373e', road.w + 6); // shoulders
-  for (const road of city.roads || []) drawRoad(road, '#44474e', road.w);
+  // Waterfront: Long Beach's shore is lawns and palms (Shoreline Aquatic
+  // Park, Rainbow Harbor, Marina Green) and open beach east of downtown. The
+  // map data has no park polygons, so paint a lawn band along every harbor
+  // edge and sand along the open ocean; the water meshes cover the inner half.
+  const traceRing = (ring) => {
+    ctx.beginPath();
+    ring.forEach((ll, i) => {
+      const [x, z] = toXZ(ll);
+      if (i === 0) ctx.moveTo(px(x), pz(z));
+      else ctx.lineTo(px(x), pz(z));
+    });
+    ctx.closePath();
+  };
+  for (const ring of city.water || []) {
+    // the ocean ring is the one reaching far east of downtown
+    const ocean = ring.some((ll) => ll[0] > -118.15);
+    traceRing(ring);
+    ctx.strokeStyle = ocean ? '#d8c9a3' : '#4f8a3e';
+    ctx.lineWidth = ((ocean ? 70 : 90) / WORLD) * TEX;
+    ctx.stroke();
+  }
+  for (const road of city.roads || []) drawRoad(road, '#a7a59f', road.w + 6); // sidewalks
+  for (const road of city.roads || []) drawRoad(road, '#3d4047', road.w);
   ctx.setLineDash([10, 12]);
   for (const road of city.roads || []) {
     if (road.w >= 12) drawRoad(road, 'rgba(220,215,190,0.5)', 0.7);
@@ -257,9 +281,36 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
   ground.receiveShadow = true;
   world.add(ground);
 
-  // ---------- Water: glossy dark harbor planes.
+  // ---------- Water: harbor + ocean with moving ripples. Reflections come
+  // from the car's live city cube map (set by main.js); water lives on layer 1
+  // so that cube camera never renders the surface that samples it.
+  const rip = document.createElement('canvas');
+  rip.width = rip.height = 256;
+  {
+    const rctx = rip.getContext('2d');
+    const img = rctx.createImageData(256, 256);
+    const hgt = (x, y) => Math.sin(x * 0.098 + Math.sin(y * 0.049) * 2) * 0.5
+      + Math.sin(y * 0.147 + x * 0.025) * 0.35 + Math.sin((x + y) * 0.221) * 0.15;
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        const dx = hgt(x + 1, y) - hgt(x - 1, y);
+        const dy = hgt(x, y + 1) - hgt(x, y - 1);
+        const i = (y * 256 + x) * 4;
+        img.data[i] = 128 + dx * 160;
+        img.data[i + 1] = 128 + dy * 160;
+        img.data[i + 2] = 255;
+        img.data[i + 3] = 255;
+      }
+    }
+    rctx.putImageData(img, 0, 0);
+  }
+  const ripTex = new THREE.CanvasTexture(rip);
+  ripTex.wrapS = ripTex.wrapT = THREE.RepeatWrapping;
+  ripTex.repeat.set(0.11, 0.11); // ~9 m ripple tiles (shape UVs are in meters)
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0d2438, metalness: 0.85, roughness: 0.12,
+    color: 0x1c5a7e, metalness: 0.1, roughness: 0.14,
+    normalMap: ripTex, normalScale: new THREE.Vector2(0.28, 0.28),
+    envMap: envMap || null, envMapIntensity: 0.9,
   });
   for (const ring of city.water || []) {
     try {
@@ -273,6 +324,7 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
       geo.rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(geo, waterMat);
       mesh.position.y = 0.06;
+      mesh.layers.set(1);
       world.add(mesh);
     } catch { /* skip bad ring */ }
   }
@@ -458,12 +510,22 @@ export function buildCleanCity(scene, city, circuitXZ, maxAniso = 8, envMap = nu
     buildPalms(world, spots, 0);
   }
 
+  const landmarks = buildLandmarks(world);
+
   scene.add(world);
   return {
     world,
     colliders,
     ground,
+    waterMat,
+    update(dt) {
+      ripTex.offset.x += dt * 0.012;
+      ripTex.offset.y += dt * 0.007;
+    },
     setNight(on) {
+      landmarks.setNight(on);
+      waterMat.color.setHex(on ? 0x0b2236 : 0x1c5a7e);
+      waterMat.envMapIntensity = on ? 0.5 : 0.9;
       for (const m of night.mats) m.emissiveIntensity = on ? 1.15 : 0.12;
       for (const m of night.lights) m.color.setHex(0xffd9a0).multiplyScalar(on ? 4 : 1);
       if (night.pools) {

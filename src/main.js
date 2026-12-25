@@ -312,6 +312,11 @@ function updateCarEnv() {
       m.envMap = cubeRT.texture;
       m.needsUpdate = true;
     }
+    // harbor water reflects the same live city/sky cube
+    if (demo && demo.waterMat) {
+      demo.waterMat.envMap = cubeRT.texture;
+      demo.waterMat.needsUpdate = true;
+    }
   }
 }
 const carVisual = new THREE.Group(); // extra lean/pitch applied to children? kept simple: rotate group directly
@@ -789,9 +794,14 @@ async function startWorld(apiKey) {
       const pts = circuitPath.points.map((p) => geoToWorldFlat(p.lat, p.lon));
       road = buildRoad(scene, pts, renderer.capabilities.getMaxAnisotropy(), 0.04);
       roadStable = true;
-      // default night (windows carry the scene) but respect a saved choice
-      nightMode = (localStorage.getItem(TOD_STORAGE) ?? 'night') === 'night';
+      // default day: blue harbor, palms and the skyline read as Long Beach
+      // at a glance; a saved choice still wins
+      nightMode = (localStorage.getItem(TOD_STORAGE) ?? 'day') === 'night';
       applyTimeOfDay();
+      // real Long Beach tree positions (Ocean Blvd, Shoreline Dr) get palms too
+      fetch(`${import.meta.env.BASE_URL}lb-trees.json`).then((r) => (r.ok ? r.json() : null)).then((tj) => {
+        if (tj && tj.trees) buildPalms(scene, tj.trees.map((t) => geoToWorldFlat(t.lat, t.lon)), 0);
+      }).catch(() => {});
     } else {
       worldKey = 'synth';
       demo = buildDemoWorld(scene, circuitXZ);
@@ -1249,6 +1259,7 @@ function tick(now) {
     tiles.update();
   }
   stars.position.copy(camera.position);
+  if (demo && demo.update) demo.update(dt);
   cinematic.material.uniforms.time.value = now / 1000;
   cinematic.material.uniforms.motion.value =
     Math.max(0, physics.speed / TOP_SPEED - 0.35) * 0.05 + (physics.nitroActive ? 0.045 : 0);
