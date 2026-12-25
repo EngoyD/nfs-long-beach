@@ -200,6 +200,9 @@ const bokeh = new BokehPass(scene, camera, {
   focus: 30, aperture: 0.00003, maxblur: 0.0045,
 });
 composer.addPass(bokeh);
+// phones/tablets: depth of field is the costliest pass for the least gain
+const BOKEH_ON = !isTouchDevice;
+bokeh.enabled = BOKEH_ON;
 
 // (No SSAO: Google photogrammetry carries real photographed occlusion —
 // screen-space AO on top reads as dirt and broke to black on unlit tiles.)
@@ -1084,7 +1087,7 @@ function tick(now) {
       if (readyToDrive()) {
         clearTimeout(loadTimeout);
         tiles.setResolution(scoutCam, 256, 256);
-        bokeh.enabled = true;
+        bokeh.enabled = BOKEH_ON;
         hide(loadingEl);
         startDriving();
       }
@@ -1164,7 +1167,8 @@ function tick(now) {
 
     // live city reflections on the car (~10Hz), skipped on LOW quality
     cubeFrame++;
-    if (cubeFrame % 6 === 0 && QUALITIES[qualityIdx].name !== 'LOW') updateCarEnv();
+    // ~10Hz on desktop, ~5Hz on touch devices
+    if (cubeFrame % (isTouchDevice ? 12 : 6) === 0 && QUALITIES[qualityIdx].name !== 'LOW') updateCarEnv();
     audio.update(
       Math.min(physics.speed / TOP_SPEED, 1),
       inputLocked ? (input.throttle ? 0.6 : 0) : input.throttle,

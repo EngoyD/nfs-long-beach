@@ -462,7 +462,8 @@ export class CarPhysics {
 export async function loadRealCar(envMap) {
   const loader = new GLTFLoader();
   const draco = new DRACOLoader();
-  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+  // decoder ships with the game (from three's own libs) — no third-party CDN
+  draco.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
   loader.setDRACOLoader(draco);
   // BASE_URL keeps assets resolvable when deployed under a subpath (Pages)
   const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}ferrari.glb`);
