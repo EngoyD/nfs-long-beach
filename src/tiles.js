@@ -1,4 +1,5 @@
-// Google Photorealistic 3D Tiles setup + geo → world helpers.
+// Google Photorealistic 3D Tiles setup (direct with a Google Maps key, or
+// through Cesium ion with an ion token) + geo → world helpers.
 import * as THREE from 'three';
 import { TilesRenderer, WGS84_ELLIPSOID } from '3d-tiles-renderer';
 import {
@@ -8,9 +9,15 @@ import {
   TilesFadePlugin,
   ReorientationPlugin,
 } from '3d-tiles-renderer/plugins';
+import { CesiumIonAuthPlugin } from '3d-tiles-renderer/core/plugins';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const { DEG2RAD } = THREE.MathUtils;
+
+// Cesium ion's copy of Google Photorealistic 3D Tiles (included in free ion
+// accounts). Ion tokens are JWTs ("eyJ…"); Google API keys start "AIza".
+const ION_GOOGLE_3D_TILES = 2275207;
+export const isIonToken = (credential) => /^eyJ/.test(credential || '');
 
 // World origin: midpoint of the Shoreline Drive main straight (OSM-verified,
 // centered on the road) — GP circuit front straight, downtown Long Beach.
@@ -91,16 +98,19 @@ function processTileMesh(mesh, corridor, treeGrid) {
 // getTint: () => hex — applied to every streamed tile material (day = white,
 // night = dark blue-gray; unlit Basic materials multiply map × color).
 // getCorridor: () => corridor | null (see road.js buildCorridor).
-export function createTiles(apiKey, camera, renderer, getTint = () => 0xffffff, getCorridor = () => null, getTreeGrid = () => null) {
+export function createTiles(credential, camera, renderer, getTint = () => 0xffffff, getCorridor = () => null, getTreeGrid = () => null) {
   const tiles = new TilesRenderer();
-  tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: apiKey, autoRefreshToken: true }));
+  tiles.registerPlugin(isIonToken(credential)
+    // ion resolves the asset and hands off to Google's own auth internally
+    ? new CesiumIonAuthPlugin({ apiToken: credential, assetId: ION_GOOGLE_3D_TILES, autoRefreshToken: true })
+    : new GoogleCloudAuthPlugin({ apiToken: credential, autoRefreshToken: true }));
   tiles.registerPlugin(new TileCompressionPlugin());
   // short fades, tight budget: lingering fade-out tiles hang in mid-air as
   // ghost chunks while driving — a quick pop reads better than floating debris
   tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: 180, maximumFadeOutTiles: 16 }));
 
   const draco = new DRACOLoader();
-  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+  draco.setDecoderPath(`${import.meta.env.BASE_URL}draco/`); // shipped with the game
   tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
 
   // Put the origin lat/lon at scene origin, Y-up.

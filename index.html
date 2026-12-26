@@ -81,6 +81,14 @@
   #driftPts { font-size: 46px; line-height: 1; }
   #driftMult { font-size: 15px; letter-spacing: 4px; color: var(--neon-magenta); margin-top: 4px; }
 
+  #attrib {
+    position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+    display: flex; gap: 8px; align-items: center; max-width: 60vw;
+    font: 10px/1.3 Arial, sans-serif; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000;
+  }
+  #attrib img { height: 14px; }
+  #attrib span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
   #hint {
     position: absolute; left: 34px; bottom: 26px; font-size: 12px; color: #8a93a6;
     letter-spacing: 1px; font-family: Arial, sans-serif; line-height: 1.7;
@@ -161,6 +169,7 @@
   <div id="nitroLabel">NOS</div>
   <div id="nitroWrap"><div id="nitroBar"></div></div>
   <div id="wrongWay" class="hidden">WRONG WAY</div>
+  <div id="attrib"></div>
   <div id="centerMsg"></div>
   <div id="centerSub"></div>
   <div id="hint"><b>WASD</b> drive &nbsp; <b>SPACE</b> handbrake &nbsp; <b>SHIFT</b> nitro &nbsp; <b>R</b> reset &nbsp; <b>C</b> camera &nbsp; <b>DRAG</b> look &nbsp; <b>WHEEL</b> zoom &nbsp; <b>N</b> day/night &nbsp; <b>M</b> mute &nbsp; <b>ESC</b> menu</div>
@@ -173,13 +182,14 @@
     <div class="brand"><span class="top">NEED FOR SPEED</span><span class="bottom">LONG BEACH</span></div>
     <div class="tag">PHOTOREALISTIC STREET RACING &middot; SHORELINE DRIVE GP CIRCUIT</div>
     <div class="field">
-      <label>GOOGLE MAPS API KEY &mdash; MAP TILES API</label>
-      <input id="apiKeyInput" type="password" placeholder="Paste key to stream the real Long Beach" autocomplete="off" spellcheck="false" />
+      <label>CESIUM ION TOKEN &mdash; OR GOOGLE MAPS API KEY</label>
+      <input id="apiKeyInput" type="password" placeholder="Paste a token or key to stream the real Long Beach" autocomplete="off" spellcheck="false" />
     </div>
     <div class="keyHelp">
-      Get a free key at <a href="https://console.cloud.google.com/google/maps-apis" target="_blank" rel="noreferrer">Google Cloud Console</a>:
-      create a project &rarr; enable <b>Map Tiles API</b> &rarr; create an API key. Free monthly tier covers casual play.
-      The key stays in your browser (localStorage) &mdash; it is only ever sent to Google.
+      Easiest: a free <a href="https://ion.cesium.com/" target="_blank" rel="noreferrer">Cesium ion</a> account &rarr;
+      add <b>Google Photorealistic 3D Tiles</b> from the Asset Depot &rarr; copy your access token.
+      Or a <a href="https://console.cloud.google.com/google/maps-apis" target="_blank" rel="noreferrer">Google Cloud</a> key with <b>Map Tiles API</b> enabled.
+      It stays in your browser (localStorage) and is only sent to Cesium or Google.
     </div>
     <div class="btnRow">
       <button class="neon" id="startBtn">START ENGINE</button>

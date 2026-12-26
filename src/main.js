@@ -10,7 +10,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 
-import { createTiles, geoToWorld, geoToWorldFlat, worldToGeo, flatToGeo } from './tiles.js';
+import { createTiles, geoToWorld, geoToWorldFlat, worldToGeo, flatToGeo, isIonToken } from './tiles.js';
 import { SlippyMap } from './minimap.js';
 import { buildCar, loadRealCar, CarPhysics, TOP_SPEED, NITRO_TOP_SPEED } from './car.js';
 import { input, pressed, updateInput, onFirstInteraction } from './input.js';
@@ -640,8 +640,12 @@ const modeBtn = $('modeBtn');
 function show(el) { el.classList.remove('hidden'); }
 function hide(el) { el.classList.add('hidden'); }
 
-const storedKey = localStorage.getItem(KEY_STORAGE);
+const storedKey = localStorage.getItem(KEY_STORAGE); // Google key or ion token
 if (storedKey) $('apiKeyInput').value = storedKey;
+// CHANGE API KEY reloads with this flag so the start screen shows instead of
+// auto-starting the photoreal city again
+const forceMenu = sessionStorage.getItem('nfslb_menu') === '1';
+sessionStorage.removeItem('nfslb_menu');
 qualityBtn.textContent = `QUALITY: ${QUALITIES[qualityIdx].name}`;
 modeBtn.textContent = freeRoam ? 'SWITCH TO RACE' : 'SWITCH TO FREE ROAM';
 $('roadBtn').textContent = overlayRoad ? 'ROAD: OVERLAY' : 'ROAD: REAL';
@@ -659,7 +663,7 @@ function sanitizeKey(raw) {
 $('startBtn').addEventListener('click', () => {
   const key = sanitizeKey($('apiKeyInput').value);
   if (!key) {
-    keyErr.textContent = 'Paste a Google Maps API key (Map Tiles API enabled), or use Demo Mode.';
+    keyErr.textContent = 'Paste a Cesium ion token or a Google Maps API key, or use the clean city.';
     return;
   }
   $('apiKeyInput').value = key;
@@ -667,6 +671,9 @@ $('startBtn').addEventListener('click', () => {
   startWorld(key);
 });
 $('demoBtn').addEventListener('click', () => startWorld(null));
+// photoreal is the default once a key or token is saved; failures land back
+// on the start screen with the reason, where the clean city is one click away
+if (storedKey && !forceMenu) setTimeout(() => startWorld(sanitizeKey(storedKey)), 0);
 
 $('resumeBtn').addEventListener('click', togglePause);
 $('restartBtn').addEventListener('click', () => {
@@ -695,6 +702,7 @@ qualityBtn.addEventListener('click', () => {
   if (tiles) tiles.errorTarget = QUALITIES[qualityIdx].errorTarget;
 });
 $('keyBtn').addEventListener('click', () => {
+  sessionStorage.setItem('nfslb_menu', '1');
   window.location.reload();
 });
 $('roadBtn').addEventListener('click', () => {
@@ -723,7 +731,7 @@ async function startWorld(apiKey) {
     worldKey = 'tiles';
     mode = 'loading';
     show(loadingEl);
-    slippy.initGoogle(apiKey); // live Google map in the minimap
+    if (!isIonToken(apiKey)) slippy.initGoogle(apiKey); // live Google map in the minimap (Google key only)
     tiles = createTiles(apiKey, camera, renderer, tileTint,
       () => (overlayRoad ? corridor : null), () => treeGrid);
     tiles.errorTarget = QUALITIES[qualityIdx].errorTarget;
@@ -737,8 +745,11 @@ async function startWorld(apiKey) {
     // transform into tiles.group (plugin registered first → listener order),
     // so geoToWorld returns scene-local coords, not raw ECEF.
     let circuitBuilt = false;
-    tiles.addEventListener('load-root-tileset', () => {
-      if (circuitBuilt) return;
+    const myTiles = tiles;
+    tiles.addEventListener('load-root-tileset', (e) => {
+      // ion reports a failed root load as "loaded" with no tileset, after
+      // failLoad() has already torn this renderer down — ignore that
+      if (circuitBuilt || !e.tileset || tiles !== myTiles) return;
       circuitBuilt = true;
       race.build(computeCircuitWorld());
       // crisp asphalt ribbon over the real circuit streets
@@ -763,7 +774,9 @@ async function startWorld(apiKey) {
       // instead of letting the 20s watchdog give a vague message.
       if (mode === 'loading' && !circuitBuilt) {
         const msg = e && e.error ? String(e.error.message || e.error) : 'unknown error';
-        failLoad(`Google rejected the tiles request (${msg}). Check: Map Tiles API is enabled on the key's project, and the key has no referrer restriction blocking localhost.`);
+        failLoad(isIonToken(apiKey)
+          ? `Cesium ion rejected the request (${msg}). Check the token is copied whole and has access to the Google Photorealistic 3D Tiles asset.`
+          : `Google rejected the tiles request (${msg}). Check: Map Tiles API is enabled on the key's project, and the key has no referrer restriction blocking localhost.`);
       }
     });
     // Bail out if nothing streams in. Bad keys already fail fast via the
@@ -771,7 +784,9 @@ async function startWorld(apiKey) {
     // preload legitimately takes a while.
     loadTimeout = setTimeout(() => {
       if (mode === 'loading' && !readyToDrive()) {
-        failLoad('Tiles never arrived — check that the key is valid and Map Tiles API is enabled.');
+        failLoad(isIonToken(apiKey)
+          ? 'The city never arrived — check that the Cesium ion token is valid.'
+          : 'Tiles never arrived — check that the key is valid and Map Tiles API is enabled.');
       }
     }, 75000);
   } else {
@@ -1046,6 +1061,33 @@ let heightTimer = 0;
 let safeTimer = 0;
 let cubeFrame = 0;
 
+let attribTimer = 0;
+const attribEl = document.getElementById('attrib');
+let attribKey = '';
+function drawAttributions() {
+  const list = tiles.getAttributions([]);
+  const key = list.map((a) => a.type + a.value).join('|');
+  if (key === attribKey) return;
+  attribKey = key;
+  attribEl.textContent = '';
+  for (const a of list) {
+    if (a.type === 'image') {
+      const img = document.createElement('img');
+      img.src = a.value;
+      img.alt = '';
+      attribEl.appendChild(img);
+    } else {
+      // html attributions are shown as plain text (no injected markup)
+      const span = document.createElement('span');
+      // parse in an inert document so markup in an attribution can't run
+      span.textContent = (a.type === 'html'
+        ? new DOMParser().parseFromString(a.value, 'text/html').body.textContent
+        : String(a.value)).trim();
+      attribEl.appendChild(span);
+    }
+  }
+}
+
 let rafId = 0;
 let lastTickAt = performance.now();
 function tick(now) {
@@ -1242,6 +1284,9 @@ function tick(now) {
   }
 
   if (tiles) {
+    // data attributions (Google logo + copyright) — required on screen
+    attribTimer += dt;
+    if (attribTimer > 1) { attribTimer = 0; drawAttributions(); }
     camera.updateMatrixWorld();
     // speed-adaptive detail: full quality while cruising, coarser target at
     // high speed so streaming fills the world instead of chasing leaf tiles
