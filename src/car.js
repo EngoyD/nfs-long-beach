@@ -365,6 +365,7 @@ export class CarPhysics {
     this.forwardSpeed = 0;
     this.lateralSpeed = 0;
     this.steerVisual = 0;
+    this.yawRate = 0;
     this.airTime = 0;
     this.crashImpulse = 0; // consumed by fx/audio each frame
   }
@@ -380,6 +381,7 @@ export class CarPhysics {
     this.vel.set(0, 0, 0);
     this.vy = 0;
     this.drifting = false;
+    this.yawRate = 0;
   }
 
   update(dt, input, sampleGround, sampleObstacles) {
@@ -433,12 +435,18 @@ export class CarPhysics {
     if (lSpeed < 2.6 && !input.handbrake) this.drifting = false;
 
     // --- Steering ---
+    // Speed-sensitive: sharp at city speeds, calm on the straights
+    // (~1.9 rad/s at 22 mph, ~1.3 at 67 mph, ~0.85 at 134 mph).
     const speedAbs = Math.abs(fSpeed);
-    const steerFactor = Math.min(speedAbs / 9, 1) / (1 + speedAbs * 0.016);
-    let yawRate = input.steer * 2.35 * steerFactor;
-    if (this.drifting) yawRate *= 1.45;
-    if (fSpeed < -0.5) yawRate = -yawRate; // reversing
-    this.yaw += yawRate * dt;
+    const steerFactor = Math.min(speedAbs / 7, 1) / (1 + speedAbs * 0.032);
+    let targetYaw = input.steer * 2.5 * steerFactor;
+    if (this.drifting) targetYaw *= 1.45;
+    if (fSpeed < -0.5) targetYaw = -targetYaw; // reversing
+    // the body takes a moment to rotate: smooths turn-in and the return to
+    // center instead of snapping with the input
+    const settling = Math.abs(targetYaw) < Math.abs(this.yawRate); // letting go straightens a bit quicker
+    this.yawRate += (targetYaw - this.yawRate) * Math.min(1, dt * (settling ? 11 : 7));
+    this.yaw += this.yawRate * dt;
     this.steerVisual += ((input.steer * 0.45) - this.steerVisual) * Math.min(1, dt * 10);
 
     // --- Lateral grip (recompute after yaw change) ---

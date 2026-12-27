@@ -2,6 +2,8 @@
 const keys = new Set();
 // Codes held by on-screen touch buttons (same codes as the keyboard).
 export const touchKeys = new Set();
+// Analog steer from the on-screen steering pad (-1..1, + = left), null when untouched.
+export const touchSteer = { value: null };
 
 export const input = {
   throttle: 0,    // 0..1 (analog on a gamepad trigger)
@@ -43,7 +45,7 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
 
-window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); });
+window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); touchSteer.value = null; });
 window.addEventListener('pointerdown', fireFirst);
 
 // ---- Gamepad (standard mapping: Xbox / PlayStation layouts) ----
@@ -99,6 +101,7 @@ export function updateInput() {
   const turningIn = target !== 0 && (steerDigital === 0 || Math.sign(target) === Math.sign(steerDigital));
   steerDigital = approach(steerDigital, target, turningIn ? STEER_IN : STEER_OUT, dt);
   let steer = steerDigital;
+  if (touchSteer.value !== null && target === 0) steer = touchSteer.value;
 
   const pad = readPad();
   if (pad) {

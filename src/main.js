@@ -35,7 +35,9 @@ const QUALITIES = [
   { name: 'MED', errorTarget: 16 },
   { name: 'LOW', errorTarget: 30 },
 ];
-const DEFAULT_QUALITY = 0; // ULTRA — cruising speeds leave streaming headroom
+// ULTRA on desktop; phones get MED — iOS Safari kills a tab that holds the
+// full ULTRA tile set, which reads as the game reloading itself
+const DEFAULT_QUALITY = isTouchDevice ? 2 : 0;
 
 // ---------- Renderer / scene ----------
 const app = document.getElementById('app');
@@ -143,6 +145,12 @@ setSun(24, 55); // golden-hour sun — flatters photogrammetry, warm long light
 // silhouettes. Tiles are unlit, so night = tinting every tile material dark
 // blue and letting emissives + the lit road ribbon carry the scene.
 const TOD_STORAGE = 'nfslb_tod';
+// one-time reset: the clean city used to default to night and saved it, so
+// returning players never saw the new daytime Long Beach
+if (localStorage.getItem('nfslb_todv') !== '2') {
+  localStorage.setItem('nfslb_todv', '2');
+  localStorage.removeItem(TOD_STORAGE);
+}
 let nightMode = (localStorage.getItem(TOD_STORAGE) ?? 'day') === 'night';
 const TILE_TINT_NIGHT = 0x8290b8;
 
@@ -442,6 +450,11 @@ if (localStorage.getItem('nfslb_qv') !== '3') {
   localStorage.setItem('nfslb_qv', '3');
   localStorage.removeItem(QUALITY_STORAGE);
 }
+// one-time, phones only: a saved ULTRA/HIGH from before is what crashes iOS
+if (isTouchDevice && localStorage.getItem('nfslb_qtouch') !== '1') {
+  localStorage.setItem('nfslb_qtouch', '1');
+  if (Number(localStorage.getItem(QUALITY_STORAGE)) < DEFAULT_QUALITY) localStorage.removeItem(QUALITY_STORAGE);
+}
 let qualityIdx = localStorage.getItem(QUALITY_STORAGE) === null
   ? DEFAULT_QUALITY
   : Math.min(Number(localStorage.getItem(QUALITY_STORAGE)) || 0, QUALITIES.length - 1);
@@ -646,6 +659,22 @@ if (storedKey) $('apiKeyInput').value = storedKey;
 // auto-starting the photoreal city again
 const forceMenu = sessionStorage.getItem('nfslb_menu') === '1';
 sessionStorage.removeItem('nfslb_menu');
+// Crash guard: set for as long as the photoreal city runs. A normal reload or
+// leaving the page fires pagehide and clears it; a memory kill doesn't. If the
+// page comes back with it still set, the browser killed the tab (phones run out
+// of memory) — don't auto-start into the same crash again; drop quality to LOW
+// and explain on the start screen.
+const TRY_FLAG = 'nfslb_tiles_try';
+const crashedLastTime = sessionStorage.getItem(TRY_FLAG) === '1';
+sessionStorage.removeItem(TRY_FLAG);
+if (crashedLastTime) {
+  qualityIdx = QUALITIES.length - 1;
+  localStorage.setItem(QUALITY_STORAGE, String(qualityIdx));
+  keyErr.textContent = 'The real city ran out of memory last time. Quality is now set to LOW — tap START ENGINE to try again.';
+}
+window.addEventListener('pagehide', () => sessionStorage.removeItem(TRY_FLAG));
+// no token saved: the pause menu offers the real city instead of "change key"
+if (!storedKey) $('keyBtn').textContent = 'SEE THE REAL LONG BEACH';
 qualityBtn.textContent = `QUALITY: ${QUALITIES[qualityIdx].name}`;
 modeBtn.textContent = freeRoam ? 'SWITCH TO RACE' : 'SWITCH TO FREE ROAM';
 $('roadBtn').textContent = overlayRoad ? 'ROAD: OVERLAY' : 'ROAD: REAL';
@@ -673,7 +702,7 @@ $('startBtn').addEventListener('click', () => {
 $('demoBtn').addEventListener('click', () => startWorld(null));
 // photoreal is the default once a key or token is saved; failures land back
 // on the start screen with the reason, where the clean city is one click away
-if (storedKey && !forceMenu) setTimeout(() => startWorld(sanitizeKey(storedKey)), 0);
+if (storedKey && !forceMenu && !crashedLastTime) setTimeout(() => startWorld(sanitizeKey(storedKey)), 0);
 
 $('resumeBtn').addEventListener('click', togglePause);
 $('restartBtn').addEventListener('click', () => {
@@ -702,6 +731,7 @@ qualityBtn.addEventListener('click', () => {
   if (tiles) tiles.errorTarget = QUALITIES[qualityIdx].errorTarget;
 });
 $('keyBtn').addEventListener('click', () => {
+  sessionStorage.removeItem(TRY_FLAG);
   sessionStorage.setItem('nfslb_menu', '1');
   window.location.reload();
 });
@@ -730,13 +760,22 @@ async function startWorld(apiKey) {
   if (apiKey) {
     worldKey = 'tiles';
     mode = 'loading';
+    sessionStorage.setItem(TRY_FLAG, '1');
     show(loadingEl);
     if (!isIonToken(apiKey)) slippy.initGoogle(apiKey); // live Google map in the minimap (Google key only)
     tiles = createTiles(apiKey, camera, renderer, tileTint,
       () => (overlayRoad ? corridor : null), () => treeGrid);
     tiles.errorTarget = QUALITIES[qualityIdx].errorTarget;
     tiles.setCamera(scoutCam);
-    tiles.setResolution(scoutCam, 1024, 1024); // high-res during route preload
+    // high-res during route preload (lighter on phones, which have far less memory)
+    const preRes = isTouchDevice ? 512 : 1024;
+    tiles.setResolution(scoutCam, preRes, preRes);
+    if (isTouchDevice) {
+      tiles.lruCache.minSize = 700; tiles.lruCache.maxSize = 1300;
+      // memory is what gets the tab killed on iOS, not tile count
+      tiles.lruCache.minBytesSize = 0.12 * 2 ** 30;
+      tiles.lruCache.maxBytesSize = 0.2 * 2 ** 30;
+    }
     preload.t = 0;
     preload.done = false;
     preload.startedAt = performance.now();
@@ -840,7 +879,12 @@ function startDriving() {
     spawnCar();
     mode = 'freeroam';
     hud.message('LONG BEACH', 1600);
-    hud.sub('CRUISE THE CITY — ESC FOR RACE MODE', 2800);
+    if (worldKey === 'clean') {
+      // the model city is a stand-in: say plainly where the real one is
+      hud.sub(`SIMPLE MAP — FOR THE REAL LONG BEACH, ${isTouchDevice ? 'TAP II' : 'PRESS ESC'} AND ADD YOUR CESIUM TOKEN`, 6000);
+    } else {
+      hud.sub(`CRUISE THE CITY — ${isTouchDevice ? 'II' : 'ESC'} FOR RACE MODE`, 2800);
+    }
   } else {
     startCountdown();
   }
@@ -848,6 +892,7 @@ function startDriving() {
 
 function failLoad(msg) {
   clearTimeout(loadTimeout);
+  sessionStorage.removeItem(TRY_FLAG);
   if (tiles) {
     scene.remove(tiles.group);
     tiles.dispose();
@@ -1123,7 +1168,7 @@ function tick(now) {
       camera.updateMatrixWorld();
       // the overview orbit must not demand street-level LOD — at ULTRA it
       // floods the parse queue and starves the spawn area (load never ends)
-      tiles.errorTarget = 20;
+      tiles.errorTarget = Math.max(20, QUALITIES[qualityIdx].errorTarget);
       bokeh.enabled = false;
       tiles.update();
       const prog = typeof tiles.loadProgress === 'number' ? tiles.loadProgress : null;

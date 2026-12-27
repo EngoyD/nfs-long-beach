@@ -106,8 +106,11 @@
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: radial-gradient(ellipse at 30% 20%, #16102b 0%, #05060a 70%);
     z-index: 20; color: #fff;
+    /* scroll instead of clipping when the panel is taller than the screen (sideways phones) */
+    align-items: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
-  .panel { width: min(560px, 92vw); padding: 42px 46px; }
+  .panel { width: min(560px, 92vw); padding: 42px 46px; margin: auto 0; }
+  @media (max-height: 500px) { .panel { padding: 18px 26px; } }
   .brand { font-style: italic; letter-spacing: -1px; line-height: .95; margin-bottom: 6px; }
   .brand .top { font-size: 52px; display: block; }
   .brand .bottom {
@@ -126,6 +129,8 @@
   .field input:focus { border-color: var(--neon-cyan); box-shadow: 0 0 14px rgba(46,230,255,.35); }
   .keyHelp { font-family: Arial, sans-serif; font-size: 12.5px; color: #8a93a6; line-height: 1.65; margin: 14px 0 26px; }
   .keyHelp a { color: var(--neon-cyan); }
+  .realCall { font-family: Arial, sans-serif; font-size: 15px; color: #fff; line-height: 1.5; margin: -18px 0 18px;
+    padding: 10px 14px; border-left: 3px solid var(--neon-cyan); background: rgba(46,230,255,.08); }
   .btnRow { display: flex; gap: 14px; flex-wrap: wrap; }
   button.neon {
     pointer-events: auto; cursor: pointer; border: none; font-family: inherit; font-style: italic;
@@ -137,7 +142,8 @@
   button.neon:hover { filter: brightness(1.15); transform: translateY(-1px); }
   button.neon.alt { background: linear-gradient(90deg, #3a3f52, #545b73); color: #dfe6f2; }
   button.neon.magenta { background: linear-gradient(90deg, var(--neon-magenta), #ff6ec4); color: #14020c; }
-  .err { color: #ff5c5c; font-family: Arial, sans-serif; font-size: 13px; margin-top: 14px; min-height: 18px; }
+  .err { color: #ff5c5c; font-family: Arial, sans-serif; font-size: 13px; margin: -6px 0 18px; }
+  .err:empty { display: none; }
 
   #loading .panel { text-align: center; }
   .loadBarWrap { width: 100%; height: 6px; background: rgba(255,255,255,.1); margin-top: 26px; border-radius: 3px; overflow: hidden; }
@@ -181,6 +187,8 @@
   <div class="panel">
     <div class="brand"><span class="top">NEED FOR SPEED</span><span class="bottom">LONG BEACH</span></div>
     <div class="tag">PHOTOREALISTIC STREET RACING &middot; SHORELINE DRIVE GP CIRCUIT</div>
+    <div class="realCall">Paste your Cesium token below to drive the <b>real</b> Long Beach in 3D. Without it you get a simple model city.</div>
+    <div class="err" id="keyErr"></div>
     <div class="field">
       <label>CESIUM ION TOKEN &mdash; OR GOOGLE MAPS API KEY</label>
       <input id="apiKeyInput" type="password" placeholder="Paste a token or key to stream the real Long Beach" autocomplete="off" spellcheck="false" />
@@ -193,9 +201,8 @@
     </div>
     <div class="btnRow">
       <button class="neon" id="startBtn">START ENGINE</button>
-      <button class="neon alt" id="demoBtn">CLEAN CITY &mdash; NO KEY</button>
+      <button class="neon alt" id="demoBtn">SIMPLE MAP &mdash; NO TOKEN</button>
     </div>
-    <div class="err" id="keyErr"></div>
   </div>
 </div>
 
